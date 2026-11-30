@@ -27,8 +27,8 @@ export function PartnerForm() {
     const form = e.currentTarget;
     const data = Object.fromEntries(new FormData(form).entries());
 
-    // The form shows first and last name separately; storage keeps one owner
-    // field, so join them here before sending the payload.
+    // First and last name are stored as separate model fields — do not join
+    // them into a single owner/contact variable.
     const firstName = String(data.firstName ?? "").trim();
     const lastName = String(data.lastName ?? "").trim();
     if (!firstName || !lastName) {
@@ -39,9 +39,8 @@ export function PartnerForm() {
       return;
     }
     setNameError(false);
-    const contact = `${firstName} ${lastName}`;
-    delete data.firstName;
-    delete data.lastName;
+    data.firstName = firstName;
+    data.lastName = lastName;
 
     // Mobile is required and must be a real PH number. The visible prefix is
     // +63, so normalize away the trunk 0 before sending (avoids +6309…).
@@ -59,13 +58,12 @@ export function PartnerForm() {
       const res = await fetch("/api/v1/shops", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...data,
-          contact,
-          mobile,
-          countryCode: "+63",
-          consent: data.consent === "on",
-        }),
+          body: JSON.stringify({
+            ...data,
+            mobile,
+            countryCode: "+63",
+            consent: data.consent === "on",
+          }),
       });
 
       if (!res.ok) throw new Error(await res.text());
@@ -118,7 +116,7 @@ export function PartnerForm() {
           />
         </label>
 
-        {/* Owner name — kept separate in the form, joined into `owner` in storage */}
+        {/* Owner name — stored as separate firstName and lastName fields */}
         <label className="flex flex-col gap-1.5">
           <span className="mono-tag uppercase text-ink-mute">
             {t("form.firstName")}

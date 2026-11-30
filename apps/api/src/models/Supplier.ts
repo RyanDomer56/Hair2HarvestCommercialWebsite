@@ -14,7 +14,11 @@ const supplierSchema = new Schema(
     code: { type: String, required: true, unique: true, index: true },
     shopCode: { type: String, required: true, unique: true, index: true },
     shopName: { type: String, required: true, trim: true },
-    owner: { type: String, required: true, trim: true },
+    // Registration stores first and last name separately.
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    // Legacy display value derived from firstName + lastName for older views.
+    owner: { type: String, trim: true },
     phone: { type: String, required: true, trim: true },
     email: { type: String, default: "" },
     barangay: { type: String, required: true },

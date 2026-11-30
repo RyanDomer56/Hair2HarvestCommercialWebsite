@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Malformed request body" }, { status: 400 });
   }
 
-  const required = ["name", "contact", "mobile", "barangay"] as const;
+  const required = ["name", "firstName", "lastName", "mobile", "barangay"] as const;
   const missing = required.filter((k) => !String(payload[k] ?? "").trim());
   if (missing.length) {
     return NextResponse.json(
@@ -81,7 +81,8 @@ export async function POST(request: Request) {
     await connectMongo();
     const supplier = await createSupplierFromRegistration({
       name: String(payload.name),
-      contact: String(payload.contact),
+      firstName: String(payload.firstName),
+      lastName: String(payload.lastName),
       mobile,
       countryCode: payload.countryCode ? String(payload.countryCode) : "+63",
       barangay: String(payload.barangay),

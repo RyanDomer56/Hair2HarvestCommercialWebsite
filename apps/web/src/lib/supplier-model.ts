@@ -14,7 +14,11 @@ const supplierSchema = new mongoose.Schema(
     code: { type: String, required: true, unique: true, index: true },
     shopCode: { type: String, required: true, unique: true, index: true },
     shopName: { type: String, required: true, trim: true },
-    owner: { type: String, required: true, trim: true },
+    // The registration form stores the owner's name as two separate fields.
+    firstName: { type: String, required: true, trim: true },
+    lastName: { type: String, required: true, trim: true },
+    // Legacy display value derived from firstName + lastName for older views.
+    owner: { type: String, trim: true },
     phone: { type: String, required: true, trim: true },
     email: { type: String, default: "" },
     barangay: { type: String, required: true },
@@ -54,7 +58,8 @@ export const Supplier: Model<SupplierDoc> =
 
 export interface RegistrationInput {
   name: string;
-  contact: string;
+  firstName: string;
+  lastName: string;
   mobile: string;
   countryCode?: string;
   barangay: string;
@@ -106,11 +111,14 @@ export async function createSupplierFromRegistration(b: RegistrationInput) {
     b.endTime,
   );
 
+  const fullName = `${b.firstName} ${b.lastName}`.trim();
   return Supplier.create({
     code: `S-${pad}`,
     shopCode: `WEB-${pad}`,
     shopName: b.name,
-    owner: b.contact,
+    firstName: b.firstName,
+    lastName: b.lastName,
+    owner: fullName,
     phone,
     email: "",
     barangay: b.barangay,
@@ -122,7 +130,7 @@ export async function createSupplierFromRegistration(b: RegistrationInput) {
     registrationSource: "web",
     consent: {
       agreed: true,
-      agreedBy: b.contact,
+      agreedBy: fullName,
       agreedAt: now,
       version: "v1.0-2025-01",
       document: "",

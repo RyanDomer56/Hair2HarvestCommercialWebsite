@@ -19,7 +19,8 @@ function normalizeMobile(raw: string): string {
 /** Payload shape sent by the commercial website partner form. */
 const registerSchema = z.object({
   name: z.string().min(2, "Shop name is required"),
-  contact: z.string().min(2, "Contact person is required"),
+  firstName: z.string().min(1, "First name is required"),
+  lastName: z.string().min(1, "Last name is required"),
   mobile: z.string().regex(/^\d{7,15}$/, "Mobile must be 7–15 digits"),
   countryCode: z.string().min(1).default("+63"),
   barangay: z.string().min(2, "Barangay is required"),
@@ -96,11 +97,14 @@ suppliersRouter.post("/", async (req, res) => {
     b.endTime,
   );
 
+  const fullName = `${b.firstName} ${b.lastName}`.trim();
   const supplier = await Supplier.create({
     code,
     shopCode,
     shopName: b.name,
-    owner: b.contact,
+    firstName: b.firstName,
+    lastName: b.lastName,
+    owner: fullName,
     phone,
     email: "",
     barangay: b.barangay,
@@ -112,7 +116,7 @@ suppliersRouter.post("/", async (req, res) => {
     registrationSource: "web",
     consent: {
       agreed: true,
-      agreedBy: b.contact,
+      agreedBy: fullName,
       agreedAt: now,
       version: "v1.0-2025-01",
       document: "",
