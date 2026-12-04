@@ -7,13 +7,15 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 /**
- * MCH-01 — Hair2Harvest Composter v17 (chain drive)
+ * MCH-01 — Hair2Harvest rotary composter (as built)
  *
- * Procedural three.js model rebuilt from the v17 blueprint: the drum stays
- * still while a 12 V worm-gear motor turns the shaft through a guarded 40T/10T
- * chain. Five rings of three paddles lift and fold the mix. A sliding top door,
- * lock pin, flanged end bushings, UCP205 pillow blocks, square-tube frame,
- * slide-in discharge box and control cabinet follow the master drawing.
+ * Procedural three.js model matched to the site videos: a white domed drum
+ * hangs in a dark splayed steel stand while a green worm-gear motor drives the
+ * shaft directly through a flange coupling. The end hatch has a perforated
+ * grate and lock lug; small access plates sit on the shell. Five rings of
+ * three paddles lift and fold the mix inside. Curing is watched by stainless
+ * probe rods in the pile (temperature, moisture, NPK, CO2 and NH3), wired to
+ * the local control cabinet that carries the ON/OFF, STOP and E-STOP hardware.
  *
  * Everything is generated in code — no external models, images or network.
  * The web panel only requests authorised start/stop; the E-stop is local
@@ -74,7 +76,7 @@ export default function CompostingDrum3D({
       <div
         id="scene"
         role="img"
-        aria-label="Interactive 3D cutaway of the Hair2Harvest v17 chain-drive composter: a horizontal drum stays still while a guarded chain turns five rings of paddles on a central shaft. A sliding top door, lock pin, discharge box and control cabinet are shown. Drag to rotate, scroll to zoom, click a part to inspect it."
+        aria-label="Interactive 3D cutaway of the Hair2Harvest composter as built: a white domed drum on a splayed steel stand, driven directly by a green gear motor. Stainless curing probes reach into the pile and wire to the local control cabinet. Drag to rotate, scroll to zoom, click a part to inspect it."
       />
       <div className="vignette" />
       <header className="topbar debug-ui">
@@ -86,8 +88,8 @@ export default function CompostingDrum3D({
             </svg>
           </div>
           <div>
-            <strong>MCH-01 · v17 composter</strong>
-            <small>Chain drive · Nova Proper</small>
+            <strong>MCH-01 · Rotary composter</strong>
+            <small>Direct drive · Nova Proper</small>
           </div>
         </div>
         <div className="status" id="status">
@@ -193,7 +195,7 @@ export default function CompostingDrum3D({
 
 export type DrumMode = "assembled" | "cutaway" | "parts" | "flow";
 export type DrumCamera = "overview" | "drum" | "drive" | "top" | "flight";
-export type PartId = "drum" | "shaft" | "drive" | "door" | "discharge" | "cabinet";
+export type PartId = "drum" | "shaft" | "drive" | "sensor" | "door" | "discharge" | "cabinet";
 
 export type DrumApi = {
   setMode: (name: string) => boolean;
@@ -545,20 +547,27 @@ function initDrumScene(
     const frame = new THREE.Group();
     machine.add(frame);
 
-    // welded square-tube rails and uprights
+    // welded square-tube rails and splayed A-frame legs (as built)
     for (const y of [FLOOR_Y, MID_Y, RAIL_Y]) {
       for (const z of [-FZ, FZ]) {
         box(frame, FX * 2, TUBE, TUBE, 0, y, z, M.steel, 0.012);
       }
     }
     for (const x of [-FX, 0, FX]) {
-      for (const y of [FLOOR_Y, RAIL_Y]) {
-        box(frame, TUBE, TUBE, FZ * 2, x, y, 0, M.steel, 0.012);
-      }
-    }
-    for (const x of [-FX, -1.6, FX]) {
+      // cross tie at floor and at the bearing rail
+      box(frame, TUBE, TUBE, FZ * 2, x, FLOOR_Y, 0, M.steel, 0.012);
+      box(frame, TUBE, TUBE, FZ * 1.1, x, RAIL_Y, 0, M.steel, 0.012);
       for (const z of [-FZ, FZ]) {
-        box(frame, TUBE, RAIL_Y - FLOOR_Y, TUBE, x, (FLOOR_Y + RAIL_Y) / 2, z, M.steel, 0.012);
+        const topZ = z * 0.5;
+        const bottomZ = z * 1.3;
+        const h = RAIL_Y - FLOOR_Y;
+        const dz = bottomZ - topZ;
+        const len = Math.hypot(h, dz);
+        const leg = box(frame, TUBE, len, TUBE, x, (FLOOR_Y + RAIL_Y) / 2, (topZ + bottomZ) / 2, M.steel, 0.012);
+        leg.rotation.x = -Math.atan2(dz, h);
+        // short diagonal brace tying the leg back to the rail
+        const brace = box(frame, TUBE, len * 0.72, TUBE, x, MID_Y + 0.35, (topZ + bottomZ) / 2, M.steel, 0.01);
+        brace.rotation.x = Math.atan2(dz, h) * 0.55;
       }
     }
 
@@ -579,7 +588,7 @@ function initDrumScene(
       c.lineWidth = 2;
       c.strokeRect(2, 2, w - 4, h - 4);
       print(c, "MCH-01", 42, 78, 38, "#d9f26b", 650);
-      print(c, "·  v17 chain drive  ·  10 rpm  ·  Nova Proper", 298, 78, 27, "#b8bdc1", 450);
+      print(c, "·  direct drive  ·  10 rpm  ·  Nova Proper", 298, 78, 27, "#b8bdc1", 450);
       print(c, "HAIR TO COMPOST  ·  QCU BSIT CAPSTONE", 44, 132, 18, "#737e88", 500);
     });
     screen(machine, 5.4, 0.62, -0.4, 0.55, FZ + 0.03, engraving.texture);
@@ -599,10 +608,14 @@ function initDrumScene(
     drumStatic.position.set(DRUM_X, DRUM_Y, 0);
     drumAssembly.add(drumStatic);
 
-    // bulged shell from the measured circumferences: Ø267 / Ø315 / Ø261
-    const shellMat = M.glass.clone() as THREE.MeshStandardMaterial;
-    shellMat.color.setHex(0x9fc4e8);
-    shellMat.opacity = 0.36;
+    // bulged shell from the measured circumferences: Ø267 / Ø315 / Ø261.
+    // Painted off-white like the installed drum; cutaway mode fades it back.
+    const shellMat = M.ivory.clone() as THREE.MeshStandardMaterial;
+    shellMat.color.setHex(0xe8e6d9);
+    shellMat.metalness = 0.28;
+    shellMat.roughness = 0.58;
+    shellMat.transparent = true;
+    shellMat.opacity = 0.96;
     const shell = latheX(
       drumStatic,
       [
@@ -612,7 +625,22 @@ function initDrumScene(
       shellMat,
       56,
     );
-    shell.castShadow = false;
+    shell.castShadow = true;
+
+    // rust-stained apron on the lower shell, seen in the installed machine
+    const apron = new THREE.Mesh(
+      new THREE.CylinderGeometry(R_MID + 0.012, R_MID + 0.012, DRUM_L - 0.7, 32, 1, true, Math.PI * 1.08, Math.PI * 0.84),
+      M.rust,
+    );
+    apron.rotation.z = Math.PI / 2;
+    apron.position.set(0, 0, 0);
+    apron.castShadow = true;
+    drumStatic.add(apron);
+
+    // small square access plates on the upper shell
+    for (const x of [-1.8, -0.6, 0.7, 1.9]) {
+      box(drumStatic, 0.38, 0.04, 0.38, x, R_MID + 0.02, 0.32, M.steel, 0.01);
+    }
 
     // solid bands at the five measured ring stations
     const bandRadii: Array<[number, number]> = [
@@ -635,6 +663,49 @@ function initDrumScene(
         ball(drumStatic, 0.05, x + side * 0.1, Math.cos(a) * (r - 0.18), Math.sin(a) * (r - 0.18), M.chrome);
       }
     }
+
+    // front end hatch: dark arch, perforated grate and a small instruction card
+    const hatchX = -DRUM_L / 2 - 0.09;
+    const hatch = new THREE.Group();
+    hatch.position.set(hatchX, 0, 0);
+    drumStatic.add(hatch);
+    cyl(hatch, 1.18, 1.18, 0.14, 0, 0, 0, M.dark, 40, "x");
+    ring(hatch, 1.1, 0.11, -0.08, 0, 0, M.dark, "x");
+    ring(hatch, 0.94, 0.035, -0.12, 0, 0, M.steel, "x");
+    const grate = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.035, 0.035, 0.02, 6), M.chrome, 61,
+    );
+    const hatchDummy = new THREE.Object3D();
+    let gi = 0;
+    for (let row = -4; row <= 4; row++) {
+      for (let col = -4; col <= 4; col++) {
+        const y = row * 0.22;
+        const z = col * 0.22;
+        if (y * y + z * z > 0.82 * 0.82 || gi >= 61) continue;
+        hatchDummy.position.set(-0.14, y, z);
+        hatchDummy.rotation.set(0, 0, Math.PI / 2);
+        hatchDummy.scale.setScalar(1);
+        hatchDummy.updateMatrix();
+        grate.setMatrixAt(gi++, hatchDummy.matrix);
+      }
+    }
+    grate.count = gi;
+    grate.instanceMatrix.needsUpdate = true;
+    hatch.add(grate);
+    const hatchCard = canvasTexture(300, 220, (c, w, h) => {
+      c.fillStyle = "#f4f1ea";
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#47552a";
+      c.lineWidth = 6;
+      c.strokeRect(8, 8, w - 16, h - 16);
+      print(c, "H2H", 26, 62, 34, "#242a12", 700);
+      print(c, "ROTARY COMPOSTER", 26, 100, 17, "#47552a", 600);
+      print(c, "MCH-01  ·  25 L", 26, 140, 16, "#6b7350", 500);
+      c.fillStyle = "#d9f26b";
+      c.fillRect(26, 168, 150, 12);
+    });
+    const hatchScreen = screen(hatch, 0.62, 0.46, -0.17, 0.42, 0, hatchCard.texture);
+    hatchScreen.rotation.y = Math.PI / 2;
 
     // sliding top door, rails, barrel bolt and the 3 o'clock lock pin
     const doorAssembly = new THREE.Group();
@@ -728,91 +799,37 @@ function initDrumScene(
     }
     updateHair(0);
 
-    // --------------------------------------------------------- chain drive
+    // ------------------------------------------------------- direct drive
     const driveAssembly = new THREE.Group();
     machine.add(driveAssembly);
 
-    const SPROCKET_X = DRUM_X + DRUM_L / 2 + 0.55;
-    const BIG_R = 0.82;    // 40T, PCD 161.9 mm
-    const SMALL_R = 0.21;  // 10T, PCD 41.1 mm
-    const MOTOR_Y = 1.95;
+    const DRIVE_X = DRUM_X + DRUM_L / 2 + 0.42;
+    const MOTOR_Y = DRUM_Y;
 
-    // 40T sprocket is keyed to the mixing shaft
-    const bigSprocket = new THREE.Group();
-    bigSprocket.position.set(SPROCKET_X - DRUM_X, 0, 0);
-    shaftSpin.add(bigSprocket);
-    cyl(bigSprocket, BIG_R, BIG_R, 0.14, 0, 0, 0, M.body, 32, "x");
-    ring(bigSprocket, BIG_R + 0.03, 0.045, -0.08, 0, 0, M.steel, "x");
-    ring(bigSprocket, BIG_R + 0.03, 0.045, 0.08, 0, 0, M.steel, "x");
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * TAU;
-      const tooth = box(
-        bigSprocket, 0.13, 0.1, 0.1,
-        0, Math.cos(a) * (BIG_R + 0.05), Math.sin(a) * (BIG_R + 0.05), M.steel, 0.012,
-      );
-      tooth.rotation.x = a;
+    // bolted motor cradle off the bearing rail
+    for (const z of [-0.62, 0.62]) {
+      box(driveAssembly, 1.8, 0.12, 0.16, DRIVE_X + 0.75, RAIL_Y + 0.06, z, M.steel, 0.02);
+      box(driveAssembly, 0.14, DRUM_Y - RAIL_Y + 0.4, 0.14, DRIVE_X + 1.45, (DRUM_Y + RAIL_Y) / 2, z, M.steel, 0.015);
     }
-    cyl(bigSprocket, 0.26, 0.26, 0.24, 0, 0, 0, M.dark, 20, "x");
+    box(driveAssembly, 1.7, 0.1, 1.45, DRIVE_X + 0.8, MOTOR_Y - 0.72, 0, M.steel, 0.02);
 
-    // 12 V worm-gear motor on a slotted mount plate
-    box(driveAssembly, 1.5, 0.78, 0.78, SPROCKET_X + 0.95, MOTOR_Y, 0, M.body, 0.14);
-    cyl(driveAssembly, 0.42, 0.42, 0.42, SPROCKET_X + 0.42, MOTOR_Y, 0, M.ivory, 24, "x");
-    box(driveAssembly, 0.16, 0.92, 0.78, SPROCKET_X + 1.72, MOTOR_Y, 0, M.dark, 0.08);
-    for (const z of [-0.5, 0.5]) {
-      box(driveAssembly, 1.9, 0.1, 0.16, SPROCKET_X + 0.9, MID_Y + 0.05, z, M.steel, 0.02);
+    // green worm-gear motor coupled straight to the shaft end
+    cyl(driveAssembly, 0.56, 0.56, 0.42, DRIVE_X + 0.28, MOTOR_Y, 0, M.green, 28, "x");
+    cyl(driveAssembly, 0.46, 0.46, 1.05, DRIVE_X + 0.95, MOTOR_Y, 0, M.green, 24, "x");
+    box(driveAssembly, 0.1, 0.95, 0.95, DRIVE_X + 1.5, MOTOR_Y, 0, M.dark, 0.03);
+    for (let i = 0; i < 7; i++) {
+      box(driveAssembly, 0.055, 0.88, 0.88, DRIVE_X + 0.58 + i * 0.12, MOTOR_Y, 0, M.green, 0.008);
     }
+    ring(driveAssembly, 0.58, 0.05, DRIVE_X + 0.06, MOTOR_Y, 0, M.dark, "x");
+
     const motorSpin = new THREE.Group();
-    motorSpin.position.set(SPROCKET_X, MOTOR_Y, 0);
+    motorSpin.position.set(DRIVE_X, MOTOR_Y, 0);
     driveAssembly.add(motorSpin);
-    cyl(motorSpin, SMALL_R, SMALL_R, 0.12, 0, 0, 0, M.body, 20, "x");
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * TAU;
-      const tooth = box(
-        motorSpin, 0.1, 0.07, 0.07,
-        0, Math.cos(a) * (SMALL_R + 0.035), Math.sin(a) * (SMALL_R + 0.035), M.steel, 0.01,
-      );
-      tooth.rotation.x = a;
+    cyl(motorSpin, 0.22, 0.22, 0.3, 0, 0, 0, M.chrome, 20, "x");
+    cyl(motorSpin, 0.29, 0.29, 0.09, -0.16, 0, 0, M.dark, 20, "x");
+    for (const a of [0, Math.PI]) {
+      box(motorSpin, 0.08, 0.5, 0.08, 0, Math.cos(a) * 0.22, Math.sin(a) * 0.22, M.chrome, 0.01);
     }
-    cyl(motorSpin, 0.08, 0.08, 0.2, 0, 0, 0, M.chrome, 12, "x");
-
-    // 58-link roller chain, shown as a closed loop between the sprockets
-    const chainPts: Vec3[] = [
-      [SPROCKET_X, DRUM_Y + BIG_R, 0],
-      [SPROCKET_X, DRUM_Y, BIG_R],
-      [SPROCKET_X, (DRUM_Y + MOTOR_Y) / 2, BIG_R * 0.92],
-      [SPROCKET_X, MOTOR_Y, SMALL_R + 0.02],
-      [SPROCKET_X, MOTOR_Y - SMALL_R, 0],
-      [SPROCKET_X, MOTOR_Y, -(SMALL_R + 0.02)],
-      [SPROCKET_X, (DRUM_Y + MOTOR_Y) / 2, -BIG_R * 0.92],
-      [SPROCKET_X, DRUM_Y, -BIG_R],
-    ];
-    const chainCurve = new THREE.CatmullRomCurve3(
-      chainPts.map((p) => new THREE.Vector3(...p)), true, "catmullrom", 0.18,
-    );
-    driveAssembly.add(
-      new THREE.Mesh(new THREE.TubeGeometry(chainCurve, 180, 0.045, 6, true), M.edge),
-    );
-
-    const linkCount = 58;
-    const links = new THREE.InstancedMesh(boxGeo(0.13, 0.045, 0.1, 0.01), M.steel, linkCount);
-    links.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    driveAssembly.add(links);
-    const chainPos = new THREE.Vector3();
-    const chainTan = new THREE.Vector3();
-    function updateChain(t: number) {
-      for (let i = 0; i < linkCount; i++) {
-        const u = (i / linkCount + t * 0.055) % 1;
-        chainCurve.getPointAt(u, chainPos);
-        chainCurve.getTangentAt(u, chainTan);
-        dummy.position.copy(chainPos);
-        dummy.rotation.set(0, 0, Math.atan2(chainTan.y, chainTan.z));
-        dummy.scale.setScalar(1);
-        dummy.updateMatrix();
-        links.setMatrixAt(i, dummy.matrix);
-      }
-      links.instanceMatrix.needsUpdate = true;
-    }
-    updateChain(0);
 
     // ---------------------------------------------------------- discharge
     const dischargeAssembly = new THREE.Group();
@@ -862,35 +879,65 @@ function initDrumScene(
     screen(dischargeAssembly, 1.55, 0.35, DRUM_X + 1.05, 1.15, 1.63, outLabel.texture);
 
     // ------------------------------------------------------------ sensors
+    // Three stainless rods from the blueprint reach down into the compost
+    // pile: DS18B20 core temperature, RS485 moisture/NPK and the curing gas
+    // probes (CO2 + NH3). Their cables run to the local cabinet.
     const sensorAssembly = new THREE.Group();
     machine.add(sensorAssembly);
-    cyl(sensorAssembly, 0.055, 0.055, 1.5, 0.75, 6.55, -0.55, M.chrome, 12);
-    ball(sensorAssembly, 0.09, 0.75, 5.82, -0.55, M.light);
-    box(sensorAssembly, 0.1, 1.2, 0.1, 0.75, 7.15, -0.55, M.dark, 0.02);
-    tube(sensorAssembly, [
-      [0.75, 7.72, -0.55], [1.6, 7.2, -1.2], [3.6, 4.2, -1.4], [4.55, 2.9, -0.8],
-    ], 0.035, M.dark);
-    box(sensorAssembly, 0.36, 0.5, 0.3, -2.6, 4.5, -1.75, M.ivory, 0.04);
-    box(sensorAssembly, 0.36, 0.5, 0.3, 1.7, 4.5, -1.75, M.ivory, 0.04);
 
-    const probeTex = canvasTexture(420, 260, () => {});
+    const probeXs = [DRUM_X - 1.35, DRUM_X - 0.15, DRUM_X + 1.15];
+    const probeZs = [-0.42, 0.12, -0.28];
+    const probeTops: Vec3[] = [];
+    probeXs.forEach((x, i) => {
+      const z = probeZs[i];
+      cyl(sensorAssembly, 0.045, 0.045, 2.5, x, DRUM_Y + 0.55, z, M.chrome, 12);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.26, 4), M.chrome);
+      tip.position.set(x, DRUM_Y - 0.78, z);
+      tip.rotation.x = Math.PI;
+      sensorAssembly.add(tip);
+      box(sensorAssembly, 0.16, 0.2, 0.16, x, DRUM_Y + 1.85, z, M.dark, 0.02);
+      probeTops.push([x, DRUM_Y + 1.98, z]);
+    });
+    tube(sensorAssembly, [
+      probeTops[0], [DRUM_X - 1.2, DRUM_Y + 2.35, -0.9], [3.4, 5.2, -1.2], [5.1, 3.55, -0.6],
+    ], 0.035, M.dark);
+    tube(sensorAssembly, [
+      probeTops[1], [DRUM_X, DRUM_Y + 2.45, -0.75], [3.6, 5.05, -1.05], [5.15, 3.5, -0.5],
+    ], 0.035, M.copper);
+    tube(sensorAssembly, [
+      probeTops[2], [DRUM_X + 1.2, DRUM_Y + 2.3, -0.8], [3.8, 4.9, -0.9], [5.2, 3.45, -0.4],
+    ], 0.035, M.blue);
+
+    // curing gateway module on the frame, beside the cabinet
+    box(sensorAssembly, 0.54, 0.72, 0.36, 4.05, 3.15, -1.05, M.dark, 0.04);
+    box(sensorAssembly, 0.42, 0.5, 0.02, 4.05, 3.15, -0.85, M.ivory, 0.01);
+
+    const probeTex = canvasTexture(420, 300, () => {});
     function drawProbe(t: number) {
-      const c = probeTex.ctx, w = 420, h = 260;
+      const c = probeTex.ctx, w = 420, h = 300;
       c.fillStyle = "#12231e";
       c.fillRect(0, 0, w, h);
-      print(c, "CORE TEMP", 24, 44, 20, "#9cae91", 500);
-      const temp = 52.6 + Math.sin(t * 0.35) * 0.7;
-      print(c, `${temp.toFixed(1)} °C`, 22, 128, 68, "#ecedc7", 600);
-      print(c, "PROBE · IN THE PILE", 24, 168, 15, "#6d8a72", 500);
-      c.fillStyle = "#d9f26b";
-      c.fillRect(24, 202, 260 + Math.sin(t * 0.6) * 24, 8);
+      print(c, "CURING SENSORS", 20, 38, 19, "#9cae91", 600);
+      const rows = [
+        ["CORE TEMP", `${(52.6 + Math.sin(t * 0.35) * 0.7).toFixed(1)} °C`, "#ecedc7"],
+        ["MOISTURE", `${Math.round(54 + Math.sin(t * 0.22) * 3)} %`, "#d9f26b"],
+        ["NPK", `6-${Math.round(4 + Math.sin(t * 0.17))}-3`, "#b7c9a8"],
+        ["CO2", `${Math.round(820 + Math.sin(t * 0.13) * 60)} ppm`, "#b7c9a8"],
+        ["NH3", `${(1.2 + Math.sin(t * 0.29) * 0.2).toFixed(1)} ppm`, "#b7c9a8"],
+      ] as const;
+      rows.forEach(([k, v, col], i) => {
+        const y = 82 + i * 42;
+        print(c, k, 20, y, 16, "#7d9486", 500);
+        print(c, v, 400 - v.length * 10, y, 18, col, 600);
+      });
       c.fillStyle = "#334348";
-      c.fillRect(24, 224, 372, 6);
+      c.fillRect(20, 284, 380, 5);
+      c.fillStyle = "#d9f26b";
+      c.fillRect(20, 284, 110 + Math.sin(t * 0.6) * 20, 5);
       probeTex.texture.needsUpdate = true;
     }
     drawProbe(0);
-    const probeScreen = screen(sensorAssembly, 1.05, 0.65, 0.75, 7.75, -0.52, probeTex.texture);
-    probeScreen.rotation.y = 0.12;
+    const probeScreen = screen(sensorAssembly, 1.15, 0.82, 4.05, 3.15, -0.83, probeTex.texture);
 
     // ------------------------------------------------------ control cabinet
     const cabinetAssembly = new THREE.Group();
@@ -900,14 +947,50 @@ function initDrumScene(
     box(cabinetAssembly, 1.85, 0.14, 1.62, 0, 2.82, 0, M.body, 0.05);
     box(cabinetAssembly, 0.22, 0.34, 0.22, 0, 0.18, 0, M.dark, 0.03);
 
-    // 3 L water tank on top with float switch
-    const tank = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.9, 1.0), M.blue);
-    tank.position.set(0, 3.36, 0);
+    // water bottle on top with float switch (as in the installed cabinet)
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 1.05, 20), M.glass);
+    tank.position.set(0, 3.42, 0);
     tank.castShadow = true;
     cabinetAssembly.add(tank);
-    box(cabinetAssembly, 1.22, 0.08, 1.06, 0, 3.84, 0, M.steel, 0.02);
+    ring(cabinetAssembly, 0.4, 0.035, 0, 3.62, 0, M.copper, "y");
+    ring(cabinetAssembly, 0.37, 0.03, 0, 3.18, 0, M.blue, "y");
+    cyl(cabinetAssembly, 0.13, 0.13, 0.16, 0, 3.98, 0, M.ivory, 16);
     cyl(cabinetAssembly, 0.06, 0.06, 0.42, 0.36, 3.98, 0, M.chrome, 10);
     ball(cabinetAssembly, 0.09, 0.36, 4.2, 0, M.light);
+
+    // contactor + terminal strip and the wiring diagram inside the door
+    box(cabinetAssembly, 0.62, 0.78, 0.26, -0.42, 1.72, 0.66, M.dark, 0.03);
+    box(cabinetAssembly, 0.5, 0.5, 0.04, -0.42, 1.72, 0.81, M.body, 0.02);
+    for (const z of [-0.18, 0, 0.18]) {
+      box(cabinetAssembly, 0.34, 0.08, 0.07, 0.52, 1.62 + z, 0.68, M.ivory, 0.01);
+    }
+    tube(cabinetAssembly, [
+      [-0.42, 2.1, 0.82], [-0.2, 2.35, 0.84], [0.5, 2.12, 0.78], [0.52, 1.7, 0.72],
+    ], 0.025, M.rust);
+    tube(cabinetAssembly, [
+      [-0.42, 1.35, 0.82], [-0.1, 1.1, 0.86], [0.5, 1.45, 0.78], [0.52, 1.55, 0.72],
+    ], 0.025, M.blue);
+    const wiringTex = canvasTexture(420, 300, (c, w, h) => {
+      c.fillStyle = "#f4f1ea";
+      c.fillRect(0, 0, w, h);
+      print(c, "MCH-01  WIRING", 18, 34, 22, "#242a12", 650);
+      print(c, "ON/OFF  ·  STOP  ·  E-STOP", 18, 62, 13, "#6b7350", 500);
+      c.strokeStyle = "#a6402a";
+      c.lineWidth = 3;
+      c.strokeRect(28, 86, 110, 46);
+      c.strokeRect(170, 86, 110, 46);
+      c.strokeRect(312, 86, 80, 46);
+      print(c, "START", 48, 116, 16, "#242a12", 600);
+      print(c, "STOP", 194, 116, 16, "#242a12", 600);
+      print(c, "CONTACTOR", 316, 116, 12, "#242a12", 600);
+      c.beginPath();
+      c.moveTo(83, 132); c.lineTo(83, 190); c.lineTo(225, 190); c.lineTo(225, 132);
+      c.moveTo(352, 132); c.lineTo(352, 190); c.lineTo(225, 190);
+      c.stroke();
+      print(c, "CURING SENSOR BUS  →  ESP32", 28, 238, 15, "#47552a", 600);
+      print(c, "12 V PSU  ·  BTS7960  ·  RS485", 28, 266, 13, "#6b7350", 500);
+    });
+    screen(cabinetAssembly, 1.06, 0.76, 0.02, 0.62, 0.79, wiringTex.texture);
 
     const panelTex = canvasTexture(560, 620, () => {});
     function drawPanel(t: number) {
@@ -952,8 +1035,8 @@ function initDrumScene(
     const cabinetLabel = canvasTexture(512, 116, (c, w, h) => {
       c.fillStyle = "#e0ded4";
       c.fillRect(0, 0, w, h);
-      print(c, "LOCAL CONTROLS", 24, 48, 26, "#a6402a", 650);
-      print(c, "WEB REQUESTS SESSIONS", 24, 88, 16, "#556059", 500);
+      print(c, "ON / OFF  ·  STOP  ·  E-STOP", 24, 48, 22, "#a6402a", 650);
+      print(c, "LOCAL HARDWARE · WEB REQUESTS SESSIONS", 24, 88, 14, "#556059", 500);
     });
     screen(cabinetAssembly, 1.28, 0.29, 0, 2.66, 0.77, cabinetLabel.texture);
 
@@ -988,8 +1071,12 @@ function initDrumScene(
         desc: "Five rings of three paddles lift and fold the hair and compost. The drum itself does not spin.",
       },
       {
-        id: "drive", name: "Chain drive", meta: "12 V motor · 40T / 10T",
-        desc: "A slow worm-gear motor turns the shaft through a guarded roller chain.",
+        id: "drive", name: "Direct drive", meta: "12 V gear motor · flange",
+        desc: "The green worm-gear motor bolts straight to the shaft end. No chain to tension.",
+      },
+      {
+        id: "sensor", name: "Curing sensors", meta: "Temp · moisture · NPK · CO₂ · NH₃",
+        desc: "Stainless probes reach into the pile. Their readings came from the blueprint's DS18B20, RS485 and gas sensor bus.",
       },
       {
         id: "door", name: "Door & lock pin", meta: "Top opening · locked",
@@ -1009,6 +1096,7 @@ function initDrumScene(
       drum: drumStatic,
       shaft: shaftSpin,
       drive: driveAssembly,
+      sensor: sensorAssembly,
       door: doorAssembly,
       discharge: dischargeAssembly,
       cabinet: cabinetAssembly,
@@ -1042,7 +1130,8 @@ function initDrumScene(
     const anchors: Record<PartId, Vec3> = {
       drum: [DRUM_X - 1.0, DRUM_Y + 1.5, 0],
       shaft: [DRUM_X + 0.4, DRUM_Y + 0.4, 0],
-      drive: [SPROCKET_X + 0.4, 4.2, 0],
+      drive: [DRIVE_X + 0.6, DRUM_Y + 0.4, 0],
+      sensor: [DRUM_X - 0.15, DRUM_Y + 1.95, -0.3],
       door: [DRUM_X - 0.2, DRUM_Y + 1.9, 0],
       discharge: [DRUM_X + 0.6, 2.5, 1.4],
       cabinet: [5.15, 2.9, 0.7],
@@ -1052,6 +1141,7 @@ function initDrumScene(
       drum: [0, 0.3, -0.6],
       shaft: [0, -0.35, 0.7],
       drive: [1.1, 0, 0],
+      sensor: [0, 0.55, -0.45],
       door: [0, 0.9, 0],
       discharge: [0, -0.45, 0],
       cabinet: [1.0, 0, 0],
@@ -1137,7 +1227,7 @@ function initDrumScene(
         desiredTarget.set(DRUM_X, DRUM_Y, 0);
         desiredPosition.copy(desiredTarget).addScaledVector(viewDirection, mobile ? 9 : 12);
       } else if (cameraMode === "drive") {
-        desiredTarget.set(SPROCKET_X + 0.2, 3.7, 0);
+        desiredTarget.set(DRIVE_X + 0.2, DRUM_Y, 0);
         desiredPosition.copy(desiredTarget).addScaledVector(viewDirection, mobile ? 8 : 10);
       } else {
         desiredTarget.set(0, 3.1, 0);
@@ -1369,7 +1459,7 @@ function initDrumScene(
       cutAmount = THREE.MathUtils.lerp(cutAmount, mode === "cutaway" ? 1 : 0, smooth);
       cutPlaneY.constant = 20 - cutAmount * (20 - (DRUM_Y + 0.05));
       cutPlaneZ.constant = 20 - cutAmount * (20 - 0.15);
-      shellMat.opacity = 0.36 - cutAmount * 0.16;
+      shellMat.opacity = 0.96 - cutAmount * 0.55;
 
       parts.forEach((p) => {
         const target = spreadTargets[p.id];
@@ -1380,14 +1470,13 @@ function initDrumScene(
         );
       });
 
-      // only the shaft, its paddles and the 40T sprocket turn
+      // the shaft, its paddles and the direct coupling turn together
       const turn = t * 0.52;
       shaftSpin.rotation.x = turn;
-      motorSpin.rotation.x = -turn * 4;
+      motorSpin.rotation.x = turn;
 
       // material flow
       if (t - lastDraw > 1 / 20 || lastDraw < 0) {
-        updateChain(t);
         updateHair(t);
         updateCrumbs(t);
         drawProbe(t);
