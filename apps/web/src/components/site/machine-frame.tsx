@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Gauge, Thermometer, Droplets, Timer, Leaf, Wind } from "lucide-react";
+import { Gauge, Thermometer, Droplets, Timer } from "lucide-react";
 import { getOverview, type MachineTelemetry, type OverviewPayload } from "@/lib/api-client";
 import { overviewStats, collectionSeries, gradeMix } from "@/lib/data";
 import { cn } from "@/lib/utils";
@@ -47,8 +47,6 @@ export function MachineFrame({ children }: { children: React.ReactNode }) {
     { icon: Gauge, k: "SHAFT", v: `${machine.drumRpm}`, unit: "rpm" },
     { icon: Thermometer, k: "TEMP", v: (machine.coreTemperatureC + drift).toFixed(1), unit: "°C" },
     { icon: Droplets, k: "MOISTURE", v: `${machine.moisturePct}`, unit: "%" },
-    { icon: Leaf, k: "NPK", v: "6-4-3", unit: "" },
-    { icon: Wind, k: "CO₂", v: "820", unit: "ppm" },
     { icon: Timer, k: "SESSION", v: `${machine.sessionMinutes}`, unit: "min" },
   ];
 
@@ -62,7 +60,7 @@ export function MachineFrame({ children }: { children: React.ReactNode }) {
         </div>
         <div className="flex items-center gap-4">
           <span className="mono-tag hidden text-paper/40 md:inline">
-            DIRECT DRIVE · CURING SENSORS · NOVA PROPER
+            DIRECT DRIVE · NOVA PROPER
           </span>
           <span className="flex items-center gap-2">
             <span className="live-dot size-1.5 rounded-full bg-lime" aria-hidden />
@@ -73,15 +71,15 @@ export function MachineFrame({ children }: { children: React.ReactNode }) {
 
       <div className="relative h-[clamp(360px,50vw,560px)] w-full">{children}</div>
 
-      <div className="grid grid-cols-2 border-t border-paper/10 sm:grid-cols-6">
+      <div className="grid grid-cols-2 border-t border-paper/10 sm:grid-cols-4">
         {readouts.map(({ icon: Icon, k, v, unit }, i) => (
           <div
             key={k}
             className={cn(
               "flex flex-col gap-1.5 px-4 py-3 sm:px-5",
-              i < 5 && "sm:border-r sm:border-paper/10",
-              i % 2 === 1 && "border-r border-paper/10 sm:border-r-0",
-              i < 4 && "border-b border-paper/10 sm:border-b-0",
+              i < 3 && "sm:border-r sm:border-paper/10",
+              i % 2 === 0 && "border-r border-paper/10 sm:border-r-0",
+              i < 2 && "border-b border-paper/10 sm:border-b-0",
             )}
           >
             <div className="flex items-center gap-1.5">
